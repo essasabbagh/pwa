@@ -11,6 +11,7 @@ import {
 } from './lib/install.js'
 import { getCurrentLocation } from './lib/location.js'
 import { reverseGeocode } from './lib/geocode.js'
+import { startRecording, extensionFor } from './lib/mic.js'
 
 export default function App() {
   const [photo, setPhoto] = useState(null)
@@ -25,7 +26,15 @@ export default function App() {
   const [locating, setLocating] = useState(false)
   // { status: 'loading' | 'ok' | 'error', label, detail, error }
   const [address, setAddress] = useState(null)
+  const [recording, setRecording] = useState(false)
+  const [startingRec, setStartingRec] = useState(false)
+  const [elapsed, setElapsed] = useState(0)
+  const [audio, setAudio] = useState(null) // { url, mimeType, durationMs, size }
 
+  const sessionRef = useRef(null)
+  const timerRef = useRef(null)
+  const audioUrlRef = useRef(null)
+  const startedAtRef = useRef(0)
   const geocodeIdRef = useRef(0)
   const videoRef = useRef(null)
   const streamRef = useRef(null)
@@ -219,6 +228,81 @@ export default function App() {
     }
   }
 
+  /* ---------------- Microphone ---------------- */
+
+  function clearTimer() {
+    if (timerRef.current) {
+      clearInterval(timerRef.current)
+      timerRef.current = null
+    }
+  }
+
+  function setAudioClip(next) {
+    if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current)
+    audioUrlRef.current = next?.url ?? null
+    setAudio(next)
+  }
+
+  async function beginRecording() {
+    setStatus(null)
+    setStartingRec(true)
+    try {
+      const session = await startRecording()
+      sessionRef.current = session
+      startedAtRef.current = Date.now()
+      setElapsed(0)
+      setRecording(true)
+      timerRef.current = setInterval(() => {
+        setElapsed(Date.now() - startedAtRef.current)
+      }, 200)
+    } catch (err) {
+      setRecording(false)
+      flash('error', err?.message || 'Could not start recording')
+    } finally {
+      setStartingRec(false)
+    }
+  }
+
+  async function endRecording() {
+    const session = sessionRef.current
+    sessionRef.current = null
+    clearTimer()
+    if (!session) return
+
+    setRecording(false)
+    const durationMs = Date.now() - startedAtRef.current
+    try {
+      const blob = await session.stop()
+      if (!blob.size) {
+        flash('error', 'Nothing was recorded. Check that the microphone is not muted.')
+        return
+      }
+      setAudioClip({
+        url: URL.createObjectURL(blob),
+        mimeType: blob.type,
+        durationMs,
+        size: blob.size,
+      })
+      flash('ok', `Recorded ${formatDuration(durationMs)} of audio`)
+    } catch (err) {
+      flash('error', err?.message || 'Recording failed')
+    }
+  }
+
+  function toggleRecording() {
+    if (recording) endRecording()
+    else if (!startingRec) beginRecording()
+  }
+
+  useEffect(() => {
+    return () => {
+      clearTimer()
+      sessionRef.current?.cancel()
+      sessionRef.current = null
+      if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current)
+    }
+  }, [])
+
   /* ---------------- UI ---------------- */
 
   return (
@@ -246,7 +330,43 @@ export default function App() {
           {locating ? <span className="spinner" aria-hidden="true" /> : <LocationIcon />}
           {locating ? 'Locating…' : 'Get location'}
         </button>
+        <button
+          className={`btn ${recording ? 'btn-record' : 'btn-secondary'}`}
+          onClick={toggleRecording}
+          disabled={busy || startingRec}
+          aria-pressed={recording}
+        >
+          {startingRec ? (
+            <span className="spinner" aria-hidden="true" />
+          ) : recording ? (
+            <span className="rec-dot" aria-hidden="true" />
+          ) : (
+            <MicIcon />
+          )}
+          {startingRec
+            ? 'Waiting for microphone…'
+            : recording
+              ? `Stop recording · ${formatDuration(elapsed)}`
+              : 'Record voice'}
+        </button>
       </section>
+
+      {audio && (
+        <section className="info-card">
+          <h2>Voice recording</h2>
+          <audio className="audio-player" src={audio.url} controls preload="metadata" />
+          <p className="audio-meta">
+            {formatDuration(audio.durationMs)} · {formatSize(audio.size)}
+          </p>
+          <a
+            className="link"
+            href={audio.url}
+            download={`recording-${Date.now()}.${extensionFor(audio.mimeType)}`}
+          >
+            Download recording
+          </a>
+        </section>
+      )}
 
       {location && (
         <section className="info-card">
@@ -381,6 +501,29 @@ function InstallIcon() {
       <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
     </svg>
   )
+}
+
+function MicIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2">
+      <rect x="9" y="2" width="6" height="12" rx="3" />
+      <path d="M5 10a7 7 0 0 0 14 0" />
+      <path d="M12 17v5" />
+    </svg>
+  )
+}
+
+function formatDuration(ms) {
+  const total = Math.max(0, Math.round(ms / 1000))
+  const minutes = Math.floor(total / 60)
+  const seconds = total % 60
+  return `${minutes}:${String(seconds).padStart(2, '0')}`
+}
+
+function formatSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 function BellIcon() {

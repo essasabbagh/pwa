@@ -83,13 +83,16 @@ Shortcuts: `npm run sync:android` (build + copy into the native project),
 | Install app | `beforeinstallprompt` when available, else per-platform steps | disabled (already native) |
 | Get location | `navigator.geolocation` + Permissions API hint | `@capacitor/geolocation` (runtime permission) |
 | Address lookup | OpenStreetMap Nominatim reverse geocoding (both) | same, over the network |
+| Record voice | `getUserMedia` audio + `MediaRecorder` | same WebView APIs; WebView prompts for Android `RECORD_AUDIO` |
 
 Reverse geocoding uses the public Nominatim endpoint, which allows roughly one
 request per second and needs no API key; it requires an internet connection, and
 a failed lookup only hides the address (the coordinates stay on screen).
 
-`android/app/src/main/AndroidManifest.xml` declares `CAMERA` and
-`POST_NOTIFICATIONS`; the notification permission is requested on first tap.
+`android/app/src/main/AndroidManifest.xml` declares `CAMERA`,
+`POST_NOTIFICATIONS`, `RECORD_AUDIO`, and the location permissions. The native
+notification permission and the WebView's camera/microphone prompts are
+requested on first use of each feature.
 
 ## Project layout
 
@@ -100,6 +103,7 @@ src/lib/notify.js    web + native notification helpers
 src/lib/install.js   beforeinstallprompt capture + per-platform install steps
 src/lib/location.js  GPS permissions + position for web and native
 src/lib/geocode.js   Nominatim reverse geocoding + address formatting
+src/lib/mic.js       microphone permission + MediaRecorder capture
 vite.config.js       PWA manifest and service worker generation
 scripts/build-apk.sh APK build with JDK 21+ detection
 ```
