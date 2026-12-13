@@ -185,6 +185,29 @@ button.link {
   font-size: 0.95rem;
 }
 
+.address {
+  margin: 0 0 12px;
+}
+
+.address-line {
+  margin: 0 0 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  line-height: 1.45;
+}
+
+.address-line.muted {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.address-line .spinner {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
 .info-card dl {
   display: flex;
   flex-wrap: wrap;

@@ -10,6 +10,7 @@ import {
   subscribeInstall,
 } from './lib/install.js'
 import { getCurrentLocation } from './lib/location.js'
+import { reverseGeocode } from './lib/geocode.js'
 
 export default function App() {
   const [photo, setPhoto] = useState(null)
@@ -22,7 +23,10 @@ export default function App() {
   const [installed, setInstalled] = useState(isStandalone)
   const [location, setLocation] = useState(null)
   const [locating, setLocating] = useState(false)
+  // { status: 'loading' | 'ok' | 'error', label, detail, error }
+  const [address, setAddress] = useState(null)
 
+  const geocodeIdRef = useRef(0)
   const videoRef = useRef(null)
   const streamRef = useRef(null)
   const fileInputRef = useRef(null)
@@ -185,15 +189,33 @@ export default function App() {
   async function handleLocation() {
     setStatus(null)
     setLocating(true)
+    setAddress(null)
+    const requestId = ++geocodeIdRef.current
+
+    let position
     try {
-      const position = await getCurrentLocation()
+      position = await getCurrentLocation()
       setLocation(position)
       flash('ok', `Location found (accurate to ~${position.accuracy} m)`)
     } catch (err) {
       setLocation(null)
       flash('error', err?.message || 'Could not read your location')
+      return
     } finally {
       setLocating(false)
+    }
+
+    // Coordinates are already useful, so a failed address lookup is non-fatal.
+    setAddress({ status: 'loading' })
+    try {
+      const result = await reverseGeocode(position.latitude, position.longitude)
+      if (requestId === geocodeIdRef.current) {
+        setAddress({ status: 'ok', label: result.label, detail: result.detail, mapsUrl: position.mapsUrl })
+      }
+    } catch (err) {
+      if (requestId === geocodeIdRef.current) {
+        setAddress({ status: 'error', error: err?.message || 'Could not look up the address.' })
+      }
     }
   }
 
@@ -229,6 +251,20 @@ export default function App() {
       {location && (
         <section className="info-card">
           <h2>Current location</h2>
+          <div className="address">
+            {address?.status === 'loading' && (
+              <p className="address-line muted">
+                <span className="spinner" aria-hidden="true" /> Looking up the address…
+              </p>
+            )}
+            {address?.status === 'ok' && (
+              <>
+                <p className="address-line">{address.label}</p>
+                {address.detail && <p className="address-line muted">{address.detail}</p>}
+              </>
+            )}
+            {address?.status === 'error' && <p className="address-line muted">{address.error}</p>}
+          </div>
           <dl>
             <div>
               <dt>Latitude</dt>
