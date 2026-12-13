@@ -7,9 +7,26 @@ ships as an Android APK through [Capacitor](https://capacitorjs.com).
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173
+npm run dev      # https://localhost:5173
 npm run build && npm run preview   # production build + service worker
 ```
+
+### Test on a phone on the same Wi-Fi
+
+`npm run dev` serves over **HTTPS** on all interfaces (self-signed cert from
+`@vitejs/plugin-basic-ssl`), so camera and notifications are allowed outside
+`localhost`. Vite prints the address, e.g.:
+
+```
+➜  Network:  https://192.168.1.40:5173/
+```
+
+Open that **`https://`** URL on the phone and accept the certificate warning
+(*Advanced* > *Proceed*). Plain `http://192.168.1.40:5173` will not work, and on
+`http` the browser blocks the camera, notifications and service workers.
+
+If the phone cannot connect: allow `node` in *System Settings > Network > Firewall*,
+and make sure both devices are on the same network without client isolation.
 
 Camera uses `getUserMedia` (a live preview modal) and falls back to the OS camera
 picker on devices without it. Notifications use the Web Notification API, sent through
@@ -61,6 +78,7 @@ Shortcuts: `npm run sync:android` (build + copy into the native project),
 | --- | --- | --- |
 | Take photo | `getUserMedia` preview → capture | `@capacitor/camera` (system camera) |
 | Notification | Web Notification API + service worker | `@capacitor/local-notifications` |
+| Install app | `beforeinstallprompt` when available, else per-platform steps | disabled (already native) |
 
 `android/app/src/main/AndroidManifest.xml` declares `CAMERA` and
 `POST_NOTIFICATIONS`; the notification permission is requested on first tap.
@@ -68,9 +86,10 @@ Shortcuts: `npm run sync:android` (build + copy into the native project),
 ## Project layout
 
 ```
-src/App.jsx          two buttons, camera modal, preview
+src/App.jsx          buttons, camera modal, preview, install help card
 src/lib/camera.js    native capture + web frame capture
 src/lib/notify.js    web + native notification helpers
+src/lib/install.js   beforeinstallprompt capture + per-platform install steps
 vite.config.js       PWA manifest and service worker generation
 scripts/build-apk.sh APK build with JDK 21+ detection
 ```

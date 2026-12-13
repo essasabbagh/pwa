@@ -2,6 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { isNative, platformName } from './lib/platform.js'
 import { takePhoto, captureFrame } from './lib/camera.js'
 import { showNotification } from './lib/notify.js'
+import {
+  canPromptInstall,
+  getInstallGuide,
+  isStandalone,
+  promptInstall,
+  subscribeInstall,
+} from './lib/install.js'
 
 export default function App() {
   const [photo, setPhoto] = useState(null)
@@ -9,6 +16,9 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [cameraOpen, setCameraOpen] = useState(false)
   const [cameraError, setCameraError] = useState(null)
+  const [installReady, setInstallReady] = useState(canPromptInstall)
+  const [installGuide, setInstallGuide] = useState(null)
+  const [installed, setInstalled] = useState(isStandalone)
 
   const videoRef = useRef(null)
   const streamRef = useRef(null)
@@ -19,6 +29,18 @@ export default function App() {
   function flash(type, text) {
     setStatus({ type, text })
   }
+
+  useEffect(() => {
+    // Chrome/Edge fire this once install criteria are met; Safari never does.
+    return subscribeInstall(() => setInstallReady(canPromptInstall()))
+  }, [])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const onInstalled = () => setInstalled(true)
+    window.addEventListener('appinstalled', onInstalled)
+    return () => window.removeEventListener('appinstalled', onInstalled)
+  }, [])
 
   /* ---------------- Camera ---------------- */
 
@@ -123,6 +145,38 @@ export default function App() {
     }
   }
 
+  /* ---------------- Install ---------------- */
+
+  async function handleInstall() {
+    setStatus(null)
+
+    if (installed) {
+      flash('ok', native ? 'Already running as the installed Android app.' : 'Already installed.')
+      return
+    }
+
+    if (!installReady) {
+      setInstallGuide(getInstallGuide())
+      return
+    }
+
+    try {
+      const { outcome } = await promptInstall()
+      if (outcome === 'accepted') {
+        setInstalled(true)
+        setInstallGuide(null)
+        flash('ok', 'Installing — the app will open in its own window.')
+      } else if (outcome === 'dismissed') {
+        flash('error', 'Install dismissed. You can try again any time.')
+      } else {
+        setInstallGuide(getInstallGuide())
+      }
+    } catch (err) {
+      setInstallGuide(getInstallGuide())
+      flash('error', err?.message || 'Could not start the install')
+    }
+  }
+
   /* ---------------- UI ---------------- */
 
   return (
@@ -142,7 +196,31 @@ export default function App() {
           <BellIcon />
           Show notification
         </button>
+        <button className="btn btn-secondary" onClick={handleInstall} disabled={busy || installed}>
+          <InstallIcon />
+          {installed ? 'App installed' : 'Install app'}
+        </button>
       </section>
+
+      {installGuide && !installed && (
+        <section className="install-help">
+          <div className="install-help-head">
+            <h2>{installGuide.title}</h2>
+            <button
+              className="link"
+              onClick={() => setInstallGuide(null)}
+              aria-label="Close install instructions"
+            >
+              Close
+            </button>
+          </div>
+          <ol>
+            {installGuide.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+        </section>
+      )}
 
       <input
         ref={fileInputRef}
@@ -199,6 +277,16 @@ function CameraIcon() {
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2">
       <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
       <circle cx="12" cy="13" r="4" />
+    </svg>
+  )
+}
+
+function InstallIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M12 3v11" />
+      <path d="m7 10 5 5 5-5" />
+      <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
     </svg>
   )
 }

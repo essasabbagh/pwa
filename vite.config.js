@@ -1,9 +1,17 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import basicSsl from '@vitejs/plugin-basic-ssl'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
+  // Accessible from other devices on the same Wi-Fi, over HTTPS with a
+  // self-signed cert (camera + notifications need a secure context).
+  server: {
+    host: true,
+    port: 5173,
+  },
   plugins: [
+    basicSsl(),
     react(),
     VitePWA({
       registerType: 'autoUpdate',
