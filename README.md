@@ -1,0 +1,85 @@
+# Camera & Notify
+
+A React PWA with two buttons — **Take photo** and **Show notification** — that also
+ships as an Android APK through [Capacitor](https://capacitorjs.com).
+
+## Run in the browser (PWA)
+
+```bash
+npm install
+npm run dev      # http://localhost:5173
+npm run build && npm run preview   # production build + service worker
+```
+
+Camera uses `getUserMedia` (a live preview modal) and falls back to the OS camera
+picker on devices without it. Notifications use the Web Notification API, sent through
+the service worker so they work on Android Chrome too.
+
+To install as a PWA, open the app over HTTPS (or localhost) and use
+"Add to Home screen" / the install icon in the address bar. Deployment must be HTTPS
+for camera and notifications to be allowed.
+
+### Install on macOS
+
+`devOptions` is enabled in `vite.config.js`, so `http://localhost:5173` is installable
+too — no production build needed.
+
+- **Chrome / Edge:** click the install icon at the right of the address bar, or
+  *More (⋮)* > *Cast, save and share* > *Install page as app…*. The app lands in
+  `~/Applications/Chrome Apps.localized` and in `chrome://apps`.
+- **Safari (macOS 14+):** *File* > *Add to Dock…* (or the Share button). Saved to
+  `~/Applications`.
+- Uninstall: remove it from the Dock, `chrome://apps`, or delete the `.app` from
+  `~/Applications`.
+
+Note: Safari web apps on macOS do not support the Notification API the same way Chrome
+does — use Chrome if the notification button must work on the Mac.
+
+## Build the Android APK
+
+Requirements: Android SDK, and a JDK **21+** (Capacitor 7 cannot compile with 17).
+The script auto-detects a suitable JDK, including the one bundled with Android Studio.
+
+```bash
+npm run apk
+```
+
+Output: `android/app/build/outputs/apk/debug/app-debug.apk`
+
+Install it on a connected device with:
+
+```bash
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Shortcuts: `npm run sync:android` (build + copy into the native project),
+`npm run open:android` (open the project in Android Studio).
+
+### Native behaviour
+
+| Feature | Browser (PWA) | Android APK |
+| --- | --- | --- |
+| Take photo | `getUserMedia` preview → capture | `@capacitor/camera` (system camera) |
+| Notification | Web Notification API + service worker | `@capacitor/local-notifications` |
+
+`android/app/src/main/AndroidManifest.xml` declares `CAMERA` and
+`POST_NOTIFICATIONS`; the notification permission is requested on first tap.
+
+## Project layout
+
+```
+src/App.jsx          two buttons, camera modal, preview
+src/lib/camera.js    native capture + web frame capture
+src/lib/notify.js    web + native notification helpers
+vite.config.js       PWA manifest and service worker generation
+scripts/build-apk.sh APK build with JDK 21+ detection
+```
+
+## Changing the app identity
+
+Edit `capacitor.config.json` (`appId`, `appName`), then re-run `npx cap sync android`.
+Launcher icons live in `android/app/src/main/res/mipmap-*`; PWA icons in
+`public/pwa-*.png`.
+
+For a release build, configure signing in `android/app/build.gradle` and run
+`./gradlew assembleRelease`.
