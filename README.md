@@ -54,8 +54,10 @@ does — use Chrome if the notification button must work on the Mac.
 
 ## Build the Android APK
 
-Requirements: Android SDK, and a JDK **21+** (Capacitor 7 cannot compile with 17).
-The script auto-detects a suitable JDK, including the one bundled with Android Studio.
+Requirements: Android SDK, and a JDK **21–23**. Capacitor 7 cannot compile with 17, and
+the project's Gradle 8.11.1 cannot run on 24+ (including the Java 25 bundled with recent
+Android Studio), so the script rejects those and looks for a compatible JDK, falling back
+to `brew install openjdk@21`.
 
 ```bash
 npm run apk
@@ -79,6 +81,7 @@ Shortcuts: `npm run sync:android` (build + copy into the native project),
 | Take photo | `getUserMedia` preview → capture | `@capacitor/camera` (system camera) |
 | Notification | Web Notification API + service worker | `@capacitor/local-notifications` |
 | Install app | `beforeinstallprompt` when available, else per-platform steps | disabled (already native) |
+| Get location | `navigator.geolocation` + Permissions API hint | `@capacitor/geolocation` (runtime permission) |
 
 `android/app/src/main/AndroidManifest.xml` declares `CAMERA` and
 `POST_NOTIFICATIONS`; the notification permission is requested on first tap.
@@ -90,6 +93,7 @@ src/App.jsx          buttons, camera modal, preview, install help card
 src/lib/camera.js    native capture + web frame capture
 src/lib/notify.js    web + native notification helpers
 src/lib/install.js   beforeinstallprompt capture + per-platform install steps
+src/lib/location.js  GPS permissions + position for web and native
 vite.config.js       PWA manifest and service worker generation
 scripts/build-apk.sh APK build with JDK 21+ detection
 ```

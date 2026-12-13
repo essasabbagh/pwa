@@ -9,6 +9,7 @@ import {
   promptInstall,
   subscribeInstall,
 } from './lib/install.js'
+import { getCurrentLocation } from './lib/location.js'
 
 export default function App() {
   const [photo, setPhoto] = useState(null)
@@ -19,6 +20,8 @@ export default function App() {
   const [installReady, setInstallReady] = useState(canPromptInstall)
   const [installGuide, setInstallGuide] = useState(null)
   const [installed, setInstalled] = useState(isStandalone)
+  const [location, setLocation] = useState(null)
+  const [locating, setLocating] = useState(false)
 
   const videoRef = useRef(null)
   const streamRef = useRef(null)
@@ -177,6 +180,23 @@ export default function App() {
     }
   }
 
+  /* ---------------- Location ---------------- */
+
+  async function handleLocation() {
+    setStatus(null)
+    setLocating(true)
+    try {
+      const position = await getCurrentLocation()
+      setLocation(position)
+      flash('ok', `Location found (accurate to ~${position.accuracy} m)`)
+    } catch (err) {
+      setLocation(null)
+      flash('error', err?.message || 'Could not read your location')
+    } finally {
+      setLocating(false)
+    }
+  }
+
   /* ---------------- UI ---------------- */
 
   return (
@@ -200,7 +220,34 @@ export default function App() {
           <InstallIcon />
           {installed ? 'App installed' : 'Install app'}
         </button>
+        <button className="btn btn-secondary" onClick={handleLocation} disabled={busy || locating}>
+          {locating ? <span className="spinner" aria-hidden="true" /> : <LocationIcon />}
+          {locating ? 'Locating…' : 'Get location'}
+        </button>
       </section>
+
+      {location && (
+        <section className="info-card">
+          <h2>Current location</h2>
+          <dl>
+            <div>
+              <dt>Latitude</dt>
+              <dd>{location.latitude.toFixed(6)}</dd>
+            </div>
+            <div>
+              <dt>Longitude</dt>
+              <dd>{location.longitude.toFixed(6)}</dd>
+            </div>
+            <div>
+              <dt>Accuracy</dt>
+              <dd>±{location.accuracy} m</dd>
+            </div>
+          </dl>
+          <a className="link" href={location.mapsUrl} target="_blank" rel="noreferrer">
+            Open in Maps
+          </a>
+        </section>
+      )}
 
       {installGuide && !installed && (
         <section className="install-help">
@@ -277,6 +324,15 @@ function CameraIcon() {
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2">
       <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
       <circle cx="12" cy="13" r="4" />
+    </svg>
+  )
+}
+
+function LocationIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M12 21s7-5.686 7-11a7 7 0 1 0-14 0c0 5.314 7 11 7 11z" />
+      <circle cx="12" cy="10" r="2.5" />
     </svg>
   )
 }
