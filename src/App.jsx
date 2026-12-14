@@ -40,6 +40,8 @@ export default function App() {
   const [bioBusy, setBioBusy] = useState(false)
   const [biometric, setBiometric] = useState(null) // { method, at }
   const [bioLog, setBioLog] = useState([])
+  // { id, name, size, type, isImage, url }
+  const [files, setFiles] = useState([])
 
   const qrVideoRef = useRef(null)
   const qrAbortRef = useRef(null)
@@ -51,6 +53,8 @@ export default function App() {
   const videoRef = useRef(null)
   const streamRef = useRef(null)
   const fileInputRef = useRef(null)
+  const filesInputRef = useRef(null)
+  const filesRef = useRef([])
 
   const native = isNative()
 
@@ -61,6 +65,15 @@ export default function App() {
   useEffect(() => {
     // Chrome/Edge fire this once install criteria are met; Safari never does.
     return subscribeInstall(() => setInstallReady(canPromptInstall()))
+  }, [])
+
+  useEffect(() => {
+    filesRef.current = files
+  }, [files])
+
+  // Object URLs live until the file is removed or the app unmounts.
+  useEffect(() => {
+    return () => filesRef.current.forEach((file) => URL.revokeObjectURL(file.url))
   }, [])
 
   useEffect(() => {
@@ -153,6 +166,48 @@ export default function App() {
       flash('ok', 'Photo captured with the device camera')
     }
     reader.readAsDataURL(file)
+  }
+
+  /* ---------------- Files ---------------- */
+
+  function openFilePicker() {
+    setStatus(null)
+    filesInputRef.current?.click()
+  }
+
+  function onFilesPicked(event) {
+    const picked = Array.from(event.target.files || [])
+    event.target.value = ''
+    if (!picked.length) return
+
+    const stamp = Date.now()
+    const added = picked.map((file, index) => ({
+      id: `${stamp}-${index}-${file.name}`,
+      name: file.name,
+      size: file.size,
+      type: file.type || '',
+      isImage: file.type.startsWith('image/'),
+      url: URL.createObjectURL(file),
+    }))
+
+    setFiles((current) => [...current, ...added])
+    flash('ok', `Added ${added.length} file${added.length === 1 ? '' : 's'}`)
+  }
+
+  function removeFile(id) {
+    setFiles((current) => {
+      const target = current.find((file) => file.id === id)
+      if (target) URL.revokeObjectURL(target.url)
+      return current.filter((file) => file.id !== id)
+    })
+  }
+
+  function clearFiles() {
+    setFiles((current) => {
+      current.forEach((file) => URL.revokeObjectURL(file.url))
+      return []
+    })
+    setStatus(null)
   }
 
   /* ---------------- Notification ---------------- */
@@ -400,6 +455,10 @@ export default function App() {
           <CameraIcon />
           Take photo
         </button>
+        <button className="btn btn-secondary" onClick={openFilePicker} disabled={busy}>
+          <FilesIcon />
+          Pick files
+        </button>
         <button className="btn btn-secondary" onClick={handleNotify} disabled={busy}>
           <BellIcon />
           Show notification
@@ -440,6 +499,44 @@ export default function App() {
           {bioBusy ? 'Waiting for fingerprint / face…' : 'Unlock with fingerprint / face'}
         </button>
       </section>
+
+      {files.length > 0 && (
+        <section className="info-card">
+          <div className="file-head">
+            <h2>Picked files ({files.length})</h2>
+            <button className="link" onClick={clearFiles}>
+              Clear all
+            </button>
+          </div>
+          <ul className="file-list">
+            {files.map((file) => (
+              <li key={file.id} className="file-item">
+                {file.isImage ? (
+                  <img className="file-thumb" src={file.url} alt="" />
+                ) : (
+                  <span className="file-thumb file-thumb-generic" aria-hidden="true">
+                    {fileLabel(file)}
+                  </span>
+                )}
+                <div className="file-meta">
+                  <span className="file-name">{file.name}</span>
+                  <span className="file-sub">
+                    {file.type || 'Unknown type'} · {formatSize(file.size)}
+                  </span>
+                </div>
+                <div className="file-actions">
+                  <a className="link" href={file.url} download={file.name}>
+                    Save
+                  </a>
+                  <button className="link" onClick={() => removeFile(file.id)}>
+                    Remove
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {biometric && (
         <section className="info-card">
@@ -562,6 +659,9 @@ export default function App() {
         onChange={onFilePicked}
       />
 
+      {/* No accept filter: images, PDFs and any other file from Files / Photos. */}
+      <input ref={filesInputRef} type="file" multiple hidden onChange={onFilesPicked} />
+
       {status && <div className={`status ${status.type}`}>{status.text}</div>}
 
       {photo && (
@@ -618,6 +718,22 @@ export default function App() {
         </div>
       )}
     </main>
+  )
+}
+
+function fileLabel(file) {
+  const ext = file.name.includes('.') ? file.name.split('.').pop() : ''
+  const label = ext || file.type.split('/')[1] || 'file'
+  return label.slice(0, 4).toUpperCase()
+}
+
+function FilesIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5" />
+      <path d="M9 13h6M9 17h4" strokeLinecap="round" />
+    </svg>
   )
 }
 

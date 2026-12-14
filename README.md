@@ -85,6 +85,7 @@ Shortcuts: `npm run sync:android` (build + copy into the native project),
 | Address lookup | OpenStreetMap Nominatim reverse geocoding (both) | same, over the network |
 | Record voice | `getUserMedia` audio + `MediaRecorder` | same WebView APIs; WebView prompts for Android `RECORD_AUDIO` |
 | Scan QR / barcode | `BarcodeDetector` when present, else `jsqr` (QR) and `@zxing/library` (1D) on a video frame | WebView has no `BarcodeDetector`, so always `jsqr` + ZXing |
+| Pick files | `<input type="file" multiple>` — images, PDFs and any other file from Files / Photos | same system picker through the WebView (Capacitor handles `onShowFileChooser`) |
 | Fingerprint / face | WebAuthn platform authenticator (`navigator.credentials`, Touch ID / Face ID / Windows Hello) | `@aparajita/capacitor-biometric-auth` (`androidx.biometric`, weak strength so face unlock counts, no device-PIN fallback) |
 
 Biometrics need a secure context: over the network use the `https://` URL. Browsers
@@ -105,7 +106,7 @@ requested on first use of each feature.
 ## Project layout
 
 ```
-src/App.jsx          buttons, camera modal, preview, install help card
+src/App.jsx          buttons, camera modal, preview, file picker card, install help card
 src/lib/camera.js    native capture + web frame capture
 src/lib/notify.js    web + native notification helpers
 src/lib/install.js   beforeinstallprompt capture + per-platform install steps
