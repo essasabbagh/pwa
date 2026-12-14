@@ -40,6 +40,8 @@ export default function App() {
   const [bioBusy, setBioBusy] = useState(false)
   const [biometric, setBiometric] = useState(null) // { method, at }
   const [bioLog, setBioLog] = useState([])
+  const [randomCode, setRandomCode] = useState(() => generateRandomCode())
+  const [codeCopied, setCodeCopied] = useState(false)
   // { id, name, size, type, isImage, url }
   const [files, setFiles] = useState([])
 
@@ -440,6 +442,23 @@ export default function App() {
     }
   }
 
+  /* ---------------- Random code ---------------- */
+
+  async function copyRandomCode() {
+    try {
+      await copyText(randomCode)
+      setCodeCopied(true)
+      setTimeout(() => setCodeCopied(false), 2000)
+    } catch {
+      flash('error', 'Could not copy. Select the code and copy it manually.')
+    }
+  }
+
+  function regenerateCode() {
+    setRandomCode(generateRandomCode())
+    setCodeCopied(false)
+  }
+
   /* ---------------- UI ---------------- */
 
   return (
@@ -498,6 +517,29 @@ export default function App() {
           {bioBusy ? <span className="spinner" aria-hidden="true" /> : <FingerprintIcon />}
           {bioBusy ? 'Waiting for fingerprint / face…' : 'Unlock with fingerprint / face'}
         </button>
+      </section>
+
+      <section className="info-card">
+        <h2>Random code</h2>
+        <div className="random-row">
+          <code className="random-code">{randomCode}</code>
+          <button
+            className="icon-btn"
+            onClick={copyRandomCode}
+            aria-label={codeCopied ? 'Copied' : 'Copy code'}
+            title={codeCopied ? 'Copied' : 'Copy code'}
+          >
+            {codeCopied ? <CheckIcon /> : <CopyIcon />}
+          </button>
+          <button
+            className="icon-btn"
+            onClick={regenerateCode}
+            aria-label="Generate new code"
+            title="Generate new code"
+          >
+            <RefreshIcon />
+          </button>
+        </div>
       </section>
 
       {files.length > 0 && (
@@ -718,6 +760,54 @@ export default function App() {
         </div>
       )}
     </main>
+  )
+}
+
+function generateRandomCode(length = 8) {
+  const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789' // no easily confused 0/O, 1/I/L
+  const bytes = new Uint8Array(length)
+  if (window.crypto?.getRandomValues) {
+    window.crypto.getRandomValues(bytes)
+  } else {
+    for (let i = 0; i < length; i++) bytes[i] = Math.floor(Math.random() * 256)
+  }
+  return Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join('')
+}
+
+async function copyText(text) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text)
+    return
+  }
+  // Fallback for WebViews/browsers without the async Clipboard API.
+  const textarea = document.createElement('textarea')
+  textarea.value = text
+  textarea.style.position = 'fixed'
+  textarea.style.opacity = '0'
+  document.body.appendChild(textarea)
+  textarea.select()
+  try {
+    if (!document.execCommand('copy')) throw new Error('copy failed')
+  } finally {
+    textarea.remove()
+  }
+}
+
+function CopyIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </svg>
+  )
+}
+
+function RefreshIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+      <path d="M21 3v6h-6" />
+    </svg>
   )
 }
 
