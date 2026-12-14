@@ -74,6 +74,36 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 Shortcuts: `npm run sync:android` (build + copy into the native project),
 `npm run open:android` (open the project in Android Studio).
 
+## Run on the iOS simulator
+
+Requires Xcode 15+ (anything that still ships an iOS 15 simulator runtime) and
+CocoaPods. The `ios/` project is already committed, so after a web change run:
+
+```bash
+npm run sync:ios                       # vite build + copy into ios/
+npm run run:ios                        # pick a simulator, builds and launches
+```
+
+Or drive `xcodebuild` directly:
+
+```bash
+xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Debug \
+  -sdk iphonesimulator -destination 'platform=iOS Simulator,name=iPhone 16' \
+  -derivedDataPath ios/DerivedData build CODE_SIGNING_ALLOWED=NO
+xcrun simctl install booted ios/DerivedData/Build/Products/Debug-iphonesimulator/App.app
+xcrun simctl launch booted com.example.cameranotify
+```
+
+Two settings are required and already applied: the deployment target is **iOS 15**
+(the biometric plugin's podspec requires it, and current Xcode SDKs no longer
+build iOS 14 targets), and `ios/App/App/Info.plist` declares the camera, photo
+library, microphone, location and Face ID usage descriptions — iOS kills the app
+on the first permission request if any of them is missing.
+
+The simulator has no camera, and its Face ID / Touch ID, GPS position and
+notifications are simulated (*Features* menu in Simulator: *Face ID* > *Enrolled*,
+*Location*). For real capture, run on a device from Xcode with a signing team.
+
 ### Native behaviour
 
 | Feature | Browser (PWA) | Android APK |

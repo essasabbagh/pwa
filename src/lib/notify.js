@@ -16,7 +16,7 @@ export async function showNotification(title, body) {
       perm = await LocalNotifications.requestPermissions()
     }
     if (perm.display !== 'granted') {
-      throw new Error('Notification permission denied (enable it in Android settings)')
+      throw new Error('Notification permission denied. Enable notifications for this app in the system settings.')
     }
 
     await LocalNotifications.schedule({

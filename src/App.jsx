@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { isNative, platformName } from './lib/platform.js'
+import { isNative, platformLabel } from './lib/platform.js'
 import { takePhoto, captureFrame } from './lib/camera.js'
 import { showNotification } from './lib/notify.js'
 import {
@@ -445,7 +445,7 @@ export default function App() {
   return (
     <main className="app">
       <header className="hero">
-        <span className="pill">{native ? `Android · ${platformName()}` : 'PWA · browser'}</span>
+        <span className="pill">{native ? `${platformLabel()} · native` : 'PWA · browser'}</span>
         <h1>Camera &amp; Notify</h1>
         <p>Capture a photo or fire a browser notification.</p>
       </header>
@@ -678,7 +678,7 @@ export default function App() {
       {!photo && !status && (
         <p className="hint">
           {native
-            ? 'Photos use the native camera and notifications use Android notifications.'
+            ? `Photos use the native camera and notifications use ${platformLabel()} notifications.`
             : 'Install this app from the browser menu to run it full screen (PWA).'}
         </p>
       )}

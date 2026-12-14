@@ -2,6 +2,28 @@ import { Geolocation } from '@capacitor/geolocation'
 import { isNative } from './platform.js'
 
 const WEB_OPTIONS = { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }
+const NATIVE_TIMEOUT_MS = 20000
+
+/**
+ * The iOS geolocation plugin has no timeout: if CoreLocation never returns a
+ * fix (simulator with no simulated location, Location Services off) the call
+ * never settles. This guard turns that into a readable error.
+ */
+function withTimeout(promise, ms, message) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms)
+    promise.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error) => {
+        clearTimeout(timer)
+        reject(error)
+      },
+    )
+  })
+}
 
 function shapePosition(position) {
   const latitude = position.coords.latitude
@@ -67,17 +89,21 @@ export async function getCurrentLocation() {
     if (!granted && current.location !== 'denied') {
       const requested = await Geolocation.requestPermissions({ permissions: ['location'] })
       if (requested.location !== 'granted' && requested.coarseLocation !== 'granted') {
-        throw new Error('Location permission was denied. Enable it for this app in Android Settings › Apps › Camera & Notify › Permissions.')
+        throw new Error('Location permission was denied. Enable Location for this app in the system settings.')
       }
     } else if (!granted) {
-      throw new Error('Location permission was denied. Enable it for this app in Android Settings › Apps › Camera & Notify › Permissions.')
+      throw new Error('Location permission was denied. Enable Location for this app in the system settings.')
     }
 
-    const position = await Geolocation.getCurrentPosition({
-      enableHighAccuracy: true,
-      timeout: 20000,
-      maximumAge: 0,
-    })
+    const position = await withTimeout(
+      Geolocation.getCurrentPosition({
+        enableHighAccuracy: true,
+        timeout: NATIVE_TIMEOUT_MS,
+        maximumAge: 0,
+      }),
+      NATIVE_TIMEOUT_MS + 2000,
+      'Timed out waiting for a location. On the iOS simulator pick Features › Location; otherwise check that Location Services is on and allowed for this app.',
+    )
     return shapePosition(position)
   }
 
