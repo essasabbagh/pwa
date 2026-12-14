@@ -12,6 +12,7 @@ import {
 import { getCurrentLocation } from './lib/location.js'
 import { reverseGeocode } from './lib/geocode.js'
 import { startRecording, extensionFor } from './lib/mic.js'
+import { scanQrCode } from './lib/qr.js'
 
 export default function App() {
   const [photo, setPhoto] = useState(null)
@@ -31,6 +32,13 @@ export default function App() {
   const [elapsed, setElapsed] = useState(0)
   const [audio, setAudio] = useState(null) // { url, mimeType, durationMs, size }
 
+  const [qrOpen, setQrOpen] = useState(false)
+  const [qrError, setQrError] = useState(null)
+  const [qrResult, setQrResult] = useState(null) // { text, format }
+  const [copied, setCopied] = useState(false)
+
+  const qrVideoRef = useRef(null)
+  const qrAbortRef = useRef(null)
   const sessionRef = useRef(null)
   const timerRef = useRef(null)
   const audioUrlRef = useRef(null)
@@ -303,6 +311,57 @@ export default function App() {
     }
   }, [])
 
+  /* ---------------- QR scanner ---------------- */
+
+  function openScanner() {
+    setStatus(null)
+    setQrError(null)
+    setQrResult(null)
+    setQrOpen(true)
+  }
+
+  function closeScanner() {
+    qrAbortRef.current?.abort()
+    qrAbortRef.current = null
+    setQrOpen(false)
+  }
+
+  useEffect(() => {
+    if (!qrOpen) return
+    const controller = new AbortController()
+    qrAbortRef.current = controller
+    let cancelled = false
+
+    scanQrCode({ video: qrVideoRef.current, signal: controller.signal })
+      .then(({ text, format }) => {
+        if (cancelled) return
+        setQrResult({ text, format })
+        setQrOpen(false)
+        flash('ok', 'QR code scanned')
+      })
+      .catch((err) => {
+        if (cancelled) return
+        setQrError(err?.message || 'Could not scan the QR code')
+      })
+
+    return () => {
+      cancelled = true
+      controller.abort()
+      if (qrAbortRef.current === controller) qrAbortRef.current = null
+    }
+  }, [qrOpen])
+
+  async function copyQrText() {
+    if (!qrResult) return
+    try {
+      await navigator.clipboard.writeText(qrResult.text)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      flash('error', 'Could not copy. Select the text and copy it manually.')
+    }
+  }
+
   /* ---------------- UI ---------------- */
 
   return (
@@ -349,7 +408,33 @@ export default function App() {
               ? `Stop recording · ${formatDuration(elapsed)}`
               : 'Record voice'}
         </button>
+        <button className="btn btn-secondary" onClick={openScanner} disabled={busy}>
+          <QrIcon />
+          Scan QR code
+        </button>
       </section>
+
+      {qrResult && (
+        <section className="info-card">
+          <h2>QR code value</h2>
+          <pre className="qr-value">{qrResult.text}</pre>
+          <div className="qr-actions">
+            <button className="link" onClick={copyQrText}>
+              {copied ? 'Copied' : 'Copy value'}
+            </button>
+            {/^https?:\/\//i.test(qrResult.text) && (
+              <a
+                className="link"
+                href={qrResult.text}
+                target="_blank"
+                rel="noreferrer noopener"
+              >
+                Open link
+              </a>
+            )}
+          </div>
+        </section>
+      )}
 
       {audio && (
         <section className="info-card">
@@ -455,6 +540,24 @@ export default function App() {
         </p>
       )}
 
+      {qrOpen && !qrResult && (
+        <div className="modal" role="dialog" aria-modal="true" aria-label="Scan a QR code">
+          <div className="camera">
+            <video ref={qrVideoRef} playsInline muted autoPlay />
+            {qrError ? (
+              <p className="camera-error">{qrError}</p>
+            ) : (
+              <p className="scanner-hint">Point the camera at a QR code</p>
+            )}
+            <div className="camera-actions">
+              <button className="btn btn-ghost" onClick={closeScanner}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {cameraOpen && (
         <div className="modal" role="dialog" aria-modal="true">
           <div className="camera">
@@ -499,6 +602,15 @@ function InstallIcon() {
       <path d="M12 3v11" />
       <path d="m7 10 5 5 5-5" />
       <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+    </svg>
+  )
+}
+
+function QrIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3z" />
+      <path d="M15 15h2v2h-2zM19 15h2v2h-2zM15 19h2v2h-2zM19 19h2v2h-2z" />
     </svg>
   )
 }

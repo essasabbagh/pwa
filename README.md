@@ -84,6 +84,7 @@ Shortcuts: `npm run sync:android` (build + copy into the native project),
 | Get location | `navigator.geolocation` + Permissions API hint | `@capacitor/geolocation` (runtime permission) |
 | Address lookup | OpenStreetMap Nominatim reverse geocoding (both) | same, over the network |
 | Record voice | `getUserMedia` audio + `MediaRecorder` | same WebView APIs; WebView prompts for Android `RECORD_AUDIO` |
+| Scan QR | `BarcodeDetector` when present, else `jsqr` on a video frame | WebView has no `BarcodeDetector`, so always `jsqr` |
 
 Reverse geocoding uses the public Nominatim endpoint, which allows roughly one
 request per second and needs no API key; it requires an internet connection, and
@@ -104,6 +105,7 @@ src/lib/install.js   beforeinstallprompt capture + per-platform install steps
 src/lib/location.js  GPS permissions + position for web and native
 src/lib/geocode.js   Nominatim reverse geocoding + address formatting
 src/lib/mic.js       microphone permission + MediaRecorder capture
+src/lib/qr.js        camera QR scanning (BarcodeDetector + lazy jsqr fallback)
 vite.config.js       PWA manifest and service worker generation
 scripts/build-apk.sh APK build with JDK 21+ detection
 ```

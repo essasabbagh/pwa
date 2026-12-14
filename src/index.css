@@ -334,6 +334,35 @@ button.link {
   object-fit: cover;
 }
 
+.scanner-hint {
+  margin: 0;
+  padding: 10px 14px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.qr-value {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.75);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 180px;
+  overflow: auto;
+}
+
+.qr-actions {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
 .camera-error {
   margin: 0;
   padding: 12px 14px;
