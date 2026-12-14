@@ -85,13 +85,20 @@ Shortcuts: `npm run sync:android` (build + copy into the native project),
 | Address lookup | OpenStreetMap Nominatim reverse geocoding (both) | same, over the network |
 | Record voice | `getUserMedia` audio + `MediaRecorder` | same WebView APIs; WebView prompts for Android `RECORD_AUDIO` |
 | Scan QR | `BarcodeDetector` when present, else `jsqr` on a video frame | WebView has no `BarcodeDetector`, so always `jsqr` |
+| Fingerprint / face | WebAuthn platform authenticator (`navigator.credentials`, Touch ID / Face ID / Windows Hello) | `@aparajita/capacitor-biometric-auth` (`androidx.biometric`, weak strength so face unlock counts, no device-PIN fallback) |
+
+Biometrics need a secure context: over the network use the `https://` URL. Browsers
+reject WebAuthn on a bare IP address, so test the web path on `localhost` or a real
+domain; the APK uses the native prompt and has no such limit. The first successful
+web check enrolls one credential in the OS keychain (stored in `localStorage`); later
+checks verify it, and if it is gone the next check enrolls again.
 
 Reverse geocoding uses the public Nominatim endpoint, which allows roughly one
 request per second and needs no API key; it requires an internet connection, and
 a failed lookup only hides the address (the coordinates stay on screen).
 
 `android/app/src/main/AndroidManifest.xml` declares `CAMERA`,
-`POST_NOTIFICATIONS`, `RECORD_AUDIO`, and the location permissions. The native
+`POST_NOTIFICATIONS`, `RECORD_AUDIO`, `USE_BIOMETRIC`, and the location permissions. The native
 notification permission and the WebView's camera/microphone prompts are
 requested on first use of each feature.
 
@@ -106,6 +113,7 @@ src/lib/location.js  GPS permissions + position for web and native
 src/lib/geocode.js   Nominatim reverse geocoding + address formatting
 src/lib/mic.js       microphone permission + MediaRecorder capture
 src/lib/qr.js        camera QR scanning (BarcodeDetector + lazy jsqr fallback)
+src/lib/biometric.js WebAuthn on the web, native biometric prompt on Android/iOS
 vite.config.js       PWA manifest and service worker generation
 scripts/build-apk.sh APK build with JDK 21+ detection
 ```

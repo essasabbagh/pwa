@@ -45,6 +45,8 @@
     <!-- Microphone: requested at runtime by the WebView's getUserMedia call -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Fingerprint / face unlock for the biometric button -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <!-- The app still installs on devices without a camera -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />

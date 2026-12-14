@@ -13,6 +13,7 @@ import { getCurrentLocation } from './lib/location.js'
 import { reverseGeocode } from './lib/geocode.js'
 import { startRecording, extensionFor } from './lib/mic.js'
 import { scanQrCode } from './lib/qr.js'
+import { biometricAuthenticate } from './lib/biometric.js'
 
 export default function App() {
   const [photo, setPhoto] = useState(null)
@@ -36,6 +37,9 @@ export default function App() {
   const [qrError, setQrError] = useState(null)
   const [qrResult, setQrResult] = useState(null) // { text, format }
   const [copied, setCopied] = useState(false)
+  const [bioBusy, setBioBusy] = useState(false)
+  const [biometric, setBiometric] = useState(null) // { method, at }
+  const [bioLog, setBioLog] = useState([])
 
   const qrVideoRef = useRef(null)
   const qrAbortRef = useRef(null)
@@ -362,6 +366,25 @@ export default function App() {
     }
   }
 
+  /* ---------------- Biometrics ---------------- */
+
+  async function handleBiometric() {
+    setStatus(null)
+    setBioBusy(true)
+    try {
+      const result = await biometricAuthenticate('Unlock Camera & Notify')
+      const at = new Date().toLocaleTimeString()
+      setBiometric({ method: result.method, at })
+      setBioLog((entries) => [at, ...entries].slice(0, 3))
+      flash('ok', `Verified with ${result.method}`)
+    } catch (err) {
+      if (err?.cancel) flash('error', 'Authentication cancelled.')
+      else flash('error', err?.message || 'Biometric authentication failed')
+    } finally {
+      setBioBusy(false)
+    }
+  }
+
   /* ---------------- UI ---------------- */
 
   return (
@@ -412,7 +435,27 @@ export default function App() {
           <QrIcon />
           Scan QR code
         </button>
+        <button className="btn btn-secondary" onClick={handleBiometric} disabled={busy || bioBusy}>
+          {bioBusy ? <span className="spinner" aria-hidden="true" /> : <FingerprintIcon />}
+          {bioBusy ? 'Waiting for fingerprint / face…' : 'Unlock with fingerprint / face'}
+        </button>
       </section>
+
+      {biometric && (
+        <section className="info-card">
+          <h2>Biometric check</h2>
+          <p className="address-line bio-line">
+            <CheckIcon />
+            Verified with {biometric.method}
+          </p>
+          <p className="address-line muted">Last check at {biometric.at}</p>
+          {bioLog.length > 1 && (
+            <p className="address-line muted">
+              Earlier checks: {bioLog.slice(1).join(', ')}
+            </p>
+          )}
+        </section>
+      )}
 
       {qrResult && (
         <section className="info-card">
@@ -611,6 +654,28 @@ function QrIcon() {
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2">
       <path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3z" />
       <path d="M15 15h2v2h-2zM19 15h2v2h-2zM15 19h2v2h-2zM19 19h2v2h-2z" />
+    </svg>
+  )
+}
+
+function FingerprintIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 11v3a4 4 0 0 1-4 4" />
+      <path d="M8 11a4 4 0 0 1 8 0v2.5" />
+      <path d="M5 11a7 7 0 0 1 12-4.9" />
+      <path d="M5.5 15a9 9 0 0 0 2 5" />
+      <path d="M19 11v3a8 8 0 0 1-.6 3" />
+      <path d="M12 18v1.5" />
+      <path d="M15.5 18.5a9 9 0 0 0 .8-3V11" />
+    </svg>
+  )
+}
+
+function CheckIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+      <path d="m4 12 5 5L20 6" />
     </svg>
   )
 }

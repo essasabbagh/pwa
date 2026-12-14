@@ -240,6 +240,14 @@ button.link {
   font-size: 0.85rem;
 }
 
+.bio-line {
+  color: var(--success);
+}
+
+.bio-line svg {
+  flex: none;
+}
+
 .address-line .spinner {
   width: 14px;
   height: 14px;
