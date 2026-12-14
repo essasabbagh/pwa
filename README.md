@@ -84,7 +84,7 @@ Shortcuts: `npm run sync:android` (build + copy into the native project),
 | Get location | `navigator.geolocation` + Permissions API hint | `@capacitor/geolocation` (runtime permission) |
 | Address lookup | OpenStreetMap Nominatim reverse geocoding (both) | same, over the network |
 | Record voice | `getUserMedia` audio + `MediaRecorder` | same WebView APIs; WebView prompts for Android `RECORD_AUDIO` |
-| Scan QR | `BarcodeDetector` when present, else `jsqr` on a video frame | WebView has no `BarcodeDetector`, so always `jsqr` |
+| Scan QR / barcode | `BarcodeDetector` when present, else `jsqr` (QR) and `@zxing/library` (1D) on a video frame | WebView has no `BarcodeDetector`, so always `jsqr` + ZXing |
 | Fingerprint / face | WebAuthn platform authenticator (`navigator.credentials`, Touch ID / Face ID / Windows Hello) | `@aparajita/capacitor-biometric-auth` (`androidx.biometric`, weak strength so face unlock counts, no device-PIN fallback) |
 
 Biometrics need a secure context: over the network use the `https://` URL. Browsers
@@ -112,7 +112,7 @@ src/lib/install.js   beforeinstallprompt capture + per-platform install steps
 src/lib/location.js  GPS permissions + position for web and native
 src/lib/geocode.js   Nominatim reverse geocoding + address formatting
 src/lib/mic.js       microphone permission + MediaRecorder capture
-src/lib/qr.js        camera QR scanning (BarcodeDetector + lazy jsqr fallback)
+src/lib/qr.js        camera QR / barcode scanning (BarcodeDetector + lazy jsqr + ZXing)
 src/lib/biometric.js WebAuthn on the web, native biometric prompt on Android/iOS
 vite.config.js       PWA manifest and service worker generation
 scripts/build-apk.sh APK build with JDK 21+ detection

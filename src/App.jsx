@@ -12,7 +12,7 @@ import {
 import { getCurrentLocation } from './lib/location.js'
 import { reverseGeocode } from './lib/geocode.js'
 import { startRecording, extensionFor } from './lib/mic.js'
-import { scanQrCode } from './lib/qr.js'
+import { scanCode } from './lib/qr.js'
 import { biometricAuthenticate } from './lib/biometric.js'
 
 export default function App() {
@@ -336,16 +336,16 @@ export default function App() {
     qrAbortRef.current = controller
     let cancelled = false
 
-    scanQrCode({ video: qrVideoRef.current, signal: controller.signal })
+    scanCode({ video: qrVideoRef.current, signal: controller.signal })
       .then(({ text, format }) => {
         if (cancelled) return
         setQrResult({ text, format })
         setQrOpen(false)
-        flash('ok', 'QR code scanned')
+        flash('ok', `${format} scanned`)
       })
       .catch((err) => {
         if (cancelled) return
-        setQrError(err?.message || 'Could not scan the QR code')
+        setQrError(err?.message || 'Could not scan the code')
       })
 
     return () => {
@@ -433,7 +433,7 @@ export default function App() {
         </button>
         <button className="btn btn-secondary" onClick={openScanner} disabled={busy}>
           <QrIcon />
-          Scan QR code
+          Scan QR / barcode
         </button>
         <button className="btn btn-secondary" onClick={handleBiometric} disabled={busy || bioBusy}>
           {bioBusy ? <span className="spinner" aria-hidden="true" /> : <FingerprintIcon />}
@@ -459,7 +459,7 @@ export default function App() {
 
       {qrResult && (
         <section className="info-card">
-          <h2>QR code value</h2>
+          <h2>{qrResult.format || 'QR code'}</h2>
           <pre className="qr-value">{qrResult.text}</pre>
           <div className="qr-actions">
             <button className="link" onClick={copyQrText}>
@@ -584,13 +584,13 @@ export default function App() {
       )}
 
       {qrOpen && !qrResult && (
-        <div className="modal" role="dialog" aria-modal="true" aria-label="Scan a QR code">
+        <div className="modal" role="dialog" aria-modal="true" aria-label="Scan a QR code or barcode">
           <div className="camera">
             <video ref={qrVideoRef} playsInline muted autoPlay />
             {qrError ? (
               <p className="camera-error">{qrError}</p>
             ) : (
-              <p className="scanner-hint">Point the camera at a QR code</p>
+              <p className="scanner-hint">Point the camera at a QR code or barcode</p>
             )}
             <div className="camera-actions">
               <button className="btn btn-ghost" onClick={closeScanner}>

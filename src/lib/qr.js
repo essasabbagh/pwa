@@ -1,14 +1,62 @@
 /**
- * QR scanning for the browser and the Android WebView.
+ * QR / barcode scanning for the browser and the Android WebView.
  *
  * Chrome/Edge ship the BarcodeDetector API, which decodes straight from the
- * <video> element. Android WebView and Safari do not, so a frame is drawn to a
- * canvas and decoded with jsQR as the fallback. Both paths use getUserMedia,
- * which means the browser prompt (or Android's CAMERA runtime prompt through
- * Capacitor's WebView client) appears on first use.
+ * <video> element and copes with both 2D codes and 1D barcodes. Android WebView
+ * and Safari do not, so a frame is drawn to a canvas and decoded by jsQR (QR,
+ * fast) and, when that misses, by ZXing (1D barcodes such as EAN, UPC, Code 128
+ * and Code 39). Both decoders are imported on demand. All paths use
+ * getUserMedia, which means the browser prompt (or Android's CAMERA runtime
+ * prompt through Capacitor's WebView client) appears on first use.
  */
 
 const SCAN_INTERVAL_MS = 120
+
+/** Formats asked of BarcodeDetector; unsupported ones are filtered out. */
+const DETECTOR_FORMATS = [
+  'qr_code',
+  'ean_13',
+  'ean_8',
+  'upc_a',
+  'upc_e',
+  'code_128',
+  'code_39',
+  'code_93',
+  'codabar',
+  'itf',
+  'data_matrix',
+  'pdf417',
+  'aztec',
+]
+
+/**
+ * ZXing fallback only needs the 1D formats; QR is jsQR's job. Code 93 and
+ * Codabar are left out on purpose: this ZXing build cannot read them, while
+ * BarcodeDetector (the browser path) can.
+ */
+const ZXING_FORMATS = ['EAN_13', 'EAN_8', 'UPC_A', 'UPC_E', 'CODE_128', 'CODE_39', 'ITF']
+
+const FORMAT_LABELS = {
+  qr_code: 'QR code',
+  ean_13: 'EAN-13',
+  ean_8: 'EAN-8',
+  upc_a: 'UPC-A',
+  upc_e: 'UPC-E',
+  code_128: 'Code 128',
+  code_39: 'Code 39',
+  code_93: 'Code 93',
+  codabar: 'Codabar',
+  itf: 'ITF',
+  data_matrix: 'Data Matrix',
+  pdf417: 'PDF417',
+  aztec: 'Aztec',
+}
+
+export function formatLabel(format) {
+  if (!format) return 'Code'
+  const key = String(format).toLowerCase()
+  return FORMAT_LABELS[key] || String(format).replace(/_/g, '-')
+}
 
 export function scanningSupported() {
   return typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
@@ -22,6 +70,57 @@ export async function decodePixels(imageData, width, height) {
   const { default: jsQR } = await import('jsqr')
   const result = jsQR(imageData, width, height, { inversionAttempts: 'attemptBoth' })
   return result?.data ?? null
+}
+
+let zxingReader = null
+let zxingPromise = null
+
+async function getBarcodeReader() {
+  if (zxingReader) return zxingReader
+  // Bundlers hand back the ESM namespace; Node's CommonJS interop nests the
+  // real exports under `default`, so accept both shapes.
+  zxingPromise ??= import('@zxing/library').then((mod) =>
+    mod?.MultiFormatReader ? mod : (mod?.default ?? mod),
+  )
+  const zxing = await zxingPromise
+  const hints = new Map()
+  hints.set(
+    zxing.DecodeHintType.POSSIBLE_FORMATS,
+    ZXING_FORMATS.map((name) => zxing.BarcodeFormat[name]).filter((value) => value !== undefined),
+  )
+  // Camera frames are rarely perfectly framed, so let ZXing work harder.
+  hints.set(zxing.DecodeHintType.TRY_HARDER, true)
+  // The 1D-only reader is used directly: MultiFormatReader would also spin up
+  // unused 2D readers and log a warning on every empty frame.
+  zxingReader = { zxing, reader: new zxing.MultiFormatOneDReader(hints), hints }
+  return zxingReader
+}
+
+/**
+ * Decode a 1D barcode from raw RGBA pixels. Returns { text, format } or null.
+ * ZXing is imported on demand and the reader is reused between frames.
+ */
+export async function decodeBarcode(imageData, width, height) {
+  const { zxing, reader, hints } = await getBarcodeReader()
+
+  // ZXing's luminance source wants one greyscale byte per pixel.
+  const luminance = new Uint8ClampedArray(width * height)
+  for (let i = 0, p = 0; i < luminance.length; i++, p += 4) {
+    luminance[i] = (imageData[p] * 77 + imageData[p + 1] * 150 + imageData[p + 2] * 29) >> 8
+  }
+
+  const source = new zxing.RGBLuminanceSource(luminance, width, height)
+  const bitmap = new zxing.BinaryBitmap(new zxing.HybridBinarizer(source))
+
+  try {
+    const result = reader.decode(bitmap, hints)
+    const name = zxing.BarcodeFormat[result.getBarcodeFormat()]
+    return { text: result.getText(), format: formatLabel(name) }
+  } catch {
+    // NotFoundException is the normal "nothing in this frame" case; the reader
+    // keeps its hints, so the next frame can reuse it as-is.
+    return null
+  }
 }
 
 function cameraError(error) {
@@ -46,13 +145,13 @@ function cameraError(error) {
 }
 
 /**
- * Open the camera and scan until a QR code is read.
+ * Open the camera and scan until a QR code or barcode is read.
  * Resolves with { text, format } and always releases the camera.
  * Pass an AbortSignal to cancel from a button press.
  */
-export async function scanQrCode({ signal, video } = {}) {
+export async function scanCode({ signal, video } = {}) {
   if (!scanningSupported()) {
-    throw new Error('This browser cannot scan QR codes.')
+    throw new Error('This browser cannot scan QR codes or barcodes.')
   }
   if (window.isSecureContext === false) {
     throw new Error('Scanning needs a secure page. Open the https:// URL (or localhost) and try again.')
@@ -103,9 +202,12 @@ export async function scanQrCode({ signal, video } = {}) {
   let detector = null
   if (typeof window.BarcodeDetector === 'function') {
     try {
-      const formats = await window.BarcodeDetector.getSupportedFormats?.()
-      if (!formats || formats.includes('qr_code')) {
-        detector = new window.BarcodeDetector({ formats: ['qr_code'] })
+      const supported = await window.BarcodeDetector.getSupportedFormats?.()
+      const formats = supported
+        ? DETECTOR_FORMATS.filter((format) => supported.includes(format))
+        : DETECTOR_FORMATS
+      if (formats.length) {
+        detector = new window.BarcodeDetector({ formats })
       }
     } catch {
       detector = null
@@ -148,7 +250,7 @@ export async function scanQrCode({ signal, video } = {}) {
           if (detector) {
             const codes = await detector.detect(element)
             const hit = codes.find((code) => code.rawValue)
-            if (hit) return finish({ text: hit.rawValue, format: hit.format || 'qr_code' })
+            if (hit) return finish({ text: hit.rawValue, format: formatLabel(hit.format) })
           } else {
             const width = element.videoWidth
             const height = element.videoHeight
@@ -161,7 +263,10 @@ export async function scanQrCode({ signal, video } = {}) {
             context.drawImage(element, 0, 0, w, h)
             const pixels = context.getImageData(0, 0, w, h)
             const text = await decodePixels(pixels.data, w, h)
-            if (text) return finish({ text, format: 'qr_code' })
+            if (text) return finish({ text, format: 'QR code' })
+            // No QR in this frame — try the 1D barcode decoders.
+            const barcode = await decodeBarcode(pixels.data, w, h)
+            if (barcode) return finish(barcode)
           }
         }
       } catch (error) {
